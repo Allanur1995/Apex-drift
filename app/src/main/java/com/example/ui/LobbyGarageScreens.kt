@@ -819,7 +819,9 @@ private fun LobbyTab(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Active Supercar Turntable Card
+            // Active Supercar Studio Turntable Card
+            val isShowcaseNitro = (showcaseTime % 6f) > 4.4f
+            val showcaseTilt = kotlin.math.sin(showcaseTime * 1.15f) * 9.5f
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -827,11 +829,29 @@ private fun LobbyTab(
                     .padding(horizontal = 16.dp)
                     .clickable(onClick = onOpenGarage),
                 shape = MaterialTheme.shapes.large,
-                color = PitSlate.copy(alpha = 0.80f),
-                border = BorderStroke(1.dp, activeNeon.color.copy(alpha = 0.55f))
+                color = CarbonMidnight.copy(alpha = 0.86f),
+                border = BorderStroke(
+                    1.2.dp,
+                    Brush.linearGradient(
+                        colors = listOf(
+                            activeNeon.color.copy(alpha = 0.80f),
+                            PitCardBorder,
+                            activeNeon.color.copy(alpha = 0.35f)
+                        )
+                    )
+                )
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    PitSlate.copy(alpha = 0.90f),
+                                    CarbonMidnight.copy(alpha = 0.96f)
+                                )
+                            )
+                        )
+                        .padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(
@@ -857,7 +877,7 @@ private fun LobbyTab(
                         Surface(
                             shape = CircleShape,
                             color = activeNeon.color.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, activeNeon.color.copy(alpha = 0.55f))
+                            border = BorderStroke(1.dp, activeNeon.color.copy(alpha = 0.65f))
                         ) {
                             Text(
                                 text = "LV ${profile.engineLevel}/${profile.nitroLevel}/${profile.handlingLevel}/${profile.magnetLevel}",
@@ -873,36 +893,85 @@ private fun LobbyTab(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(175.dp),
+                            .height(190.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        AsphaltDeep.copy(alpha = 0.55f),
+                                        CarbonMidnight.copy(alpha = 0.95f)
+                                    )
+                                )
+                            )
+                            .border(1.dp, PitCardBorder.copy(alpha = 0.55f), MaterialTheme.shapes.medium),
                         contentAlignment = Alignment.Center
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
+                            // Studio overhead twin spotlight cones
+                            drawOval(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.14f),
+                                        activeNeon.color.copy(alpha = 0.08f),
+                                        Color.Transparent
+                                    )
+                                ),
+                                topLeft = Offset(size.width * 0.22f, -size.height * 0.2f),
+                                size = androidx.compose.ui.geometry.Size(size.width * 0.56f, size.height * 1.1f)
+                            )
+                            // Carbon showroom floor grid lines
+                            for (gx in 1..7) {
+                                val x = size.width * (gx / 8f)
+                                drawLine(
+                                    color = IceWhite.copy(alpha = 0.045f),
+                                    start = Offset(x, size.height * 0.2f),
+                                    end = Offset(x, size.height),
+                                    strokeWidth = 1f
+                                )
+                            }
+                            for (gy in 1..4) {
+                                val y = size.height * (0.28f + gy * 0.17f)
+                                drawLine(
+                                    color = IceWhite.copy(alpha = 0.05f),
+                                    start = Offset(0f, y),
+                                    end = Offset(size.width, y),
+                                    strokeWidth = 1f
+                                )
+                            }
+                            // Illuminated turntable ring
                             drawOval(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
-                                        activeNeon.color.copy(alpha = 0.32f),
+                                        activeNeon.color.copy(alpha = 0.36f),
                                         CarbonMidnight.copy(alpha = 0.65f),
                                         Color.Transparent
                                     ),
                                     center = Offset(size.width * 0.5f, size.height * 0.58f),
-                                    radius = size.minDimension * 0.56f
+                                    radius = size.minDimension * 0.58f
                                 ),
                                 topLeft = Offset(size.width * 0.14f, size.height * 0.16f),
                                 size = androidx.compose.ui.geometry.Size(size.width * 0.72f, size.height * 0.78f)
                             )
+                            drawOval(
+                                color = activeNeon.color.copy(alpha = 0.32f),
+                                topLeft = Offset(size.width * 0.18f, size.height * 0.24f),
+                                size = androidx.compose.ui.geometry.Size(size.width * 0.64f, size.height * 0.64f),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6f)
+                            )
                             drawPlayerSupercar(
                                 car = activeCar,
                                 centerX = size.width * 0.5f,
-                                centerY = size.height * 0.60f,
-                                carWidth = 70f,
-                                carHeight = 140f,
-                                tiltDegrees = kotlin.math.sin(showcaseTime * 1.1f) * 8f,
-                                nitroActive = false,
+                                centerY = size.height * 0.56f,
+                                carWidth = 74f,
+                                carHeight = 148f,
+                                tiltDegrees = showcaseTilt,
+                                nitroActive = isShowcaseNitro,
                                 shieldActive = false,
                                 animTimeSec = showcaseTime,
                                 neonColor = activeNeon.color,
                                 headlightIntensity = previewHeadlight,
-                                wetReflectionIntensity = previewWetness
+                                wetReflectionIntensity = previewWetness,
+                                brakeFlare = (kotlin.math.abs(showcaseTilt) / 10f).coerceIn(0f, 0.85f)
                             )
                         }
                     }
@@ -1209,26 +1278,40 @@ private fun GarageTab(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(width = 110.dp, height = 132.dp)
+                            .size(width = 114.dp, height = 136.dp)
                             .clip(MaterialTheme.shapes.medium)
-                            .background(AsphaltDeep)
-                            .border(1.dp, activeNeon.color.copy(alpha = 0.45f), MaterialTheme.shapes.medium),
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(AsphaltDeep, CarbonMidnight)
+                                )
+                            )
+                            .border(1.dp, activeNeon.color.copy(alpha = 0.55f), MaterialTheme.shapes.medium),
                         contentAlignment = Alignment.Center
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(activeNeon.color.copy(alpha = 0.30f), Color.Transparent),
+                                    center = Offset(size.width * 0.5f, size.height * 0.56f),
+                                    radius = size.minDimension * 0.52f
+                                ),
+                                radius = size.minDimension * 0.52f,
+                                center = Offset(size.width * 0.5f, size.height * 0.56f)
+                            )
                             drawPlayerSupercar(
                                 car = activeCar,
                                 centerX = size.width * 0.5f,
-                                centerY = size.height * 0.58f,
+                                centerY = size.height * 0.54f,
                                 carWidth = 48f,
-                                carHeight = 92f,
+                                carHeight = 94f,
                                 tiltDegrees = kotlin.math.sin(previewTime * 1.4f) * 6f,
                                 nitroActive = selectedSubTab == GarageSubTab.TUNING,
                                 shieldActive = false,
                                 animTimeSec = previewTime,
                                 neonColor = activeNeon.color,
                                 headlightIntensity = 0.9f,
-                                wetReflectionIntensity = 0.85f
+                                wetReflectionIntensity = 0.85f,
+                                brakeFlare = 0.55f
                             )
                         }
                     }

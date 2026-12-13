@@ -8,6 +8,7 @@ import com.example.model.CarSpec
 import com.example.model.WeatherMode
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.random.Random
 
 enum class TrafficKind(val widthFactor: Float, val heightFactor: Float, val speedFactor: Float) {
@@ -41,6 +42,14 @@ data class PickupEntity(
     val kind: PickupKind
 )
 
+enum class ParticleKind {
+    TIRE_SMOKE,
+    WATER_SPRAY,
+    NITRO_FLAME,
+    NITRO_EMBER,
+    BURST
+}
+
 data class ParticleEntity(
     var xNorm: Float,
     var yNorm: Float,
@@ -49,7 +58,22 @@ data class ParticleEntity(
     var life: Float,
     val maxLife: Float,
     val radius: Float,
-    val color: Color
+    val color: Color,
+    val kind: ParticleKind = ParticleKind.BURST,
+    val growthRate: Float = 0f,
+    val drag: Float = 0f,
+    val secondaryColor: Color = color
+)
+
+data class SkidMarkSegment(
+    val x1Norm: Float,
+    var y1Norm: Float,
+    val x2Norm: Float,
+    var y2Norm: Float,
+    var life: Float,
+    val maxLife: Float,
+    val intensity: Float,
+    val isWet: Boolean
 )
 
 data class FloatingBanner(
@@ -143,10 +167,16 @@ class RaceSimulation(
 
     private val recordedGhostSamples = mutableListOf<GhostSample>()
     private var nextGhostSampleTimeSec = 0f
+    private var prevRearLeftX: Float = 0.375f - 0.044f
+    private var prevRearLeftY: Float = 0.78f + 0.052f
+    private var prevRearRightX: Float = 0.375f + 0.044f
+    private var prevRearRightY: Float = 0.78f + 0.052f
+    private var hasPrevRearWheels: Boolean = false
 
     val traffic = mutableListOf<TrafficEntity>()
     val pickups = mutableListOf<PickupEntity>()
     val particles = mutableListOf<ParticleEntity>()
+    val skidMarks = mutableListOf<SkidMarkSegment>()
     val floatingBanners = mutableListOf<FloatingBanner>()
     val rainStreaks = List(55) {
         RainStreak(
@@ -227,7 +257,8 @@ class RaceSimulation(
         if (nitroCharge < 0.35f) return false
         nitroRemainingSec = nitroDurationSec * nitroCharge.coerceIn(0.4f, 1.0f)
         nitroCharge = 0f
-        screenShake = 0.35f
+        screenShake = 0.38f
+        spawnNitroIgnitionBurst()
         return true
     }
 
@@ -313,20 +344,6 @@ class RaceSimulation(
 
         if (nitroRemainingSec > 0f) {
             nitroRemainingSec = (nitroRemainingSec - dt).coerceAtLeast(0f)
-            if (rng.nextFloat() < 0.7f) {
-                particles.add(
-                    ParticleEntity(
-                        xNorm = playerXNorm + (rng.nextFloat() - 0.5f) * 0.04f,
-                        yNorm = playerYNorm + 0.07f,
-                        vx = (rng.nextFloat() - 0.5f) * 0.08f,
-                        vy = 0.45f + rng.nextFloat() * 0.35f,
-                        life = 0.28f,
-                        maxLife = 0.28f,
-                        radius = 4f + rng.nextFloat() * 4f,
-                        color = if (rng.nextBoolean()) Color(0xFF00E5FF) else Color(0xFFFFFFFF)
-                    )
-                )
-            }
         } else {
             nitroCharge = (nitroCharge + dt * 0.045f).coerceAtMost(1f)
         }
@@ -373,20 +390,27 @@ class RaceSimulation(
             nextGhostSampleTimeSec = animTimeSec + 0.05f
         }
 
-        if (abs(dx) > 0.05f && rng.nextFloat() < 0.45f) {
-            particles.add(
-                ParticleEntity(
-                    xNorm = playerXNorm + (rng.nextFloat() - 0.5f) * 0.07f,
-                    yNorm = playerYNorm + 0.06f,
-                    vx = -dx * 0.4f,
-                    vy = 0.32f,
-                    life = 0.25f,
-                    maxLife = 0.25f,
-                    radius = 5f,
-                    color = if (atmo.rainIntensity > 0.3f) Color(0xFF90CAF9).copy(alpha = 0.5f) else Color(0xFFB0BEC5).copy(alpha = 0.45f)
-                )
-            )
+        // Scroll & fade rubber skidmarks
+        val skidScroll = worldSpeed * dt * 0.98f
+        val skidIter = skidMarks.iterator()
+        while (skidIter.hasNext()) {
+            val s = skidIter.next()
+            s.life -= dt
+            s.y1Norm += skidScroll
+            s.y2Norm += skidScroll
+            if (s.life <= 0f || s.y1Norm > 1.15f) {
+                skidIter.remove()
+            }
         }
+
+        // Emit reactive drift tire smoke / rain spray, asphalt skidmarks, and twin-exhaust nitro flames
+        emitDriftAndNitroEffects(
+            dt = dt,
+            dx = dx,
+            worldSpeed = worldSpeed,
+            speedNorm = speedNorm,
+            atmo = atmo
+        )
 
         scoreRemainder += worldSpeed * dt * 140f * comboMultiplier
         val wholePts = scoreRemainder.toLong()
@@ -552,6 +576,21 @@ class RaceSimulation(
             if (pt.life <= 0f) {
                 partIter.remove()
             } else {
+                if (pt.drag > 0f) {
+                    val damp = (1f - pt.drag * dt).coerceAtLeast(0.4f)
+                    pt.vx *= damp
+                }
+                if (pt.kind == ParticleKind.TIRE_SMOKE || pt.kind == ParticleKind.WATER_SPRAY) {
+                    // Aerodynamic slipstream wake from nearby highway traffic pushes smoke outward
+                    for (t in traffic) {
+                        val dtx = pt.xNorm - t.xNorm
+                        val dty = pt.yNorm - t.yNorm
+                        if (abs(dtx) < 0.14f && abs(dty) < 0.11f) {
+                            val pushDir = if (dtx >= 0f) 1f else -1f
+                            pt.vx += pushDir * 0.55f * dt
+                        }
+                    }
+                }
                 pt.xNorm += pt.vx * dt
                 pt.yNorm += pt.vy * dt
             }
@@ -626,6 +665,200 @@ class RaceSimulation(
         }
     }
 
+    private fun emitDriftAndNitroEffects(
+        dt: Float,
+        dx: Float,
+        worldSpeed: Float,
+        speedNorm: Float,
+        atmo: AtmosphereState
+    ) {
+        val rad = playerTiltDeg * (Math.PI.toFloat() / 180f)
+        val cosA = cos(rad)
+        val sinA = sin(rad)
+
+        fun rotatePoint(lx: Float, ly: Float): Pair<Float, Float> {
+            val rx = playerXNorm + lx * cosA - ly * sinA * 1.45f
+            val ry = playerYNorm + lx * sinA * 0.55f + ly * cosA
+            return rx to ry
+        }
+
+        val (rlX, rlY) = rotatePoint(-0.044f, 0.052f)
+        val (rrX, rrY) = rotatePoint(0.044f, 0.052f)
+
+        val tiltFactor = ((abs(playerTiltDeg) - 2.6f) / 13.4f).coerceIn(0f, 1f)
+        val steerRateFactor = ((abs(dx) - 0.015f) / 0.18f).coerceIn(0f, 1f)
+        val driftFactor = maxOf(tiltFactor, steerRateFactor * 0.85f).coerceIn(0f, 1f)
+        val isRain = atmo.rainIntensity > 0.35f
+
+        // Continuous rubber skid marks when drifting hard
+        if (hasPrevRearWheels && driftFactor > 0.22f && skidMarks.size < 96) {
+            val scrollY = worldSpeed * dt * 0.98f
+            skidMarks.add(
+                SkidMarkSegment(
+                    x1Norm = prevRearLeftX,
+                    y1Norm = prevRearLeftY + scrollY,
+                    x2Norm = rlX,
+                    y2Norm = rlY,
+                    life = if (isRain) 0.36f else 0.72f,
+                    maxLife = if (isRain) 0.36f else 0.72f,
+                    intensity = (0.35f + 0.65f * driftFactor),
+                    isWet = isRain
+                )
+            )
+            skidMarks.add(
+                SkidMarkSegment(
+                    x1Norm = prevRearRightX,
+                    y1Norm = prevRearRightY + scrollY,
+                    x2Norm = rrX,
+                    y2Norm = rrY,
+                    life = if (isRain) 0.36f else 0.72f,
+                    maxLife = if (isRain) 0.36f else 0.72f,
+                    intensity = (0.35f + 0.65f * driftFactor),
+                    isWet = isRain
+                )
+            )
+        }
+        prevRearLeftX = rlX
+        prevRearLeftY = rlY
+        prevRearRightX = rrX
+        prevRearRightY = rrY
+        hasPrevRearWheels = true
+
+        // Dense interactive tire smoke (or rain water spray) scaled by drift angle & highway speed
+        val emissionFactor = if (isRain) maxOf(driftFactor, 0.24f + speedNorm * 0.28f) else driftFactor
+        if (emissionFactor > 0.06f && particles.size < 250) {
+            val puffsPerWheel = when {
+                emissionFactor > 0.68f -> 3
+                emissionFactor > 0.30f -> 2
+                rng.nextFloat() < emissionFactor * 2.8f -> 1
+                else -> 0
+            }
+            val driftDir = if (playerTiltDeg >= 0f) 1f else -1f
+            val baseSmokeColor = when {
+                isRain -> Color(0xFFB3E5FC)
+                atmo.activeMode == WeatherMode.SUNSET -> Color(0xFFDAD5D0)
+                else -> Color(0xFFCBD5E1)
+            }
+            val warmSmokeShade = when {
+                isRain -> Color(0xFFE1F5FE)
+                nitroRemainingSec > 0f -> carSpec.accentGlow.copy(alpha = 0.65f)
+                else -> Color(0xFF94A3B8)
+            }
+
+            listOf(rlX to rlY, rrX to rrY).forEachIndexed { wheelIdx, (wx, wy) ->
+                val isLoadedOuterWheel = (driftDir > 0f && wheelIdx == 0) || (driftDir < 0f && wheelIdx == 1)
+                val count = if (isLoadedOuterWheel) puffsPerWheel else (puffsPerWheel - 1).coerceAtLeast(if (emissionFactor > 0.2f) 1 else 0)
+                repeat(count) {
+                    if (particles.size >= 250) return@repeat
+                    val spreadVx = -driftDir * (0.08f + 0.22f * emissionFactor) + (rng.nextFloat() - 0.5f) * (0.14f + 0.12f * speedNorm)
+                    val ejectVy = worldSpeed * (0.48f + 0.32f * speedNorm) + rng.nextFloat() * 0.16f
+                    val lifeMax = (if (isRain) 0.28f else 0.44f) + rng.nextFloat() * 0.24f + driftFactor * 0.18f
+                    particles.add(
+                        ParticleEntity(
+                            xNorm = wx + (rng.nextFloat() - 0.5f) * 0.018f,
+                            yNorm = wy + rng.nextFloat() * 0.012f,
+                            vx = spreadVx,
+                            vy = ejectVy,
+                            life = lifeMax,
+                            maxLife = lifeMax,
+                            radius = (if (isRain) 4.2f else 6.0f) + driftFactor * 6.5f + speedNorm * 3.0f,
+                            color = baseSmokeColor,
+                            kind = if (isRain) ParticleKind.WATER_SPRAY else ParticleKind.TIRE_SMOKE,
+                            growthRate = if (isRain) 14f else (22f + 16f * driftFactor),
+                            drag = 2.4f,
+                            secondaryColor = warmSmokeShade
+                        )
+                    )
+                }
+            }
+        }
+
+        // Twin-exhaust nitro flames & crackling sparks (amplified during drift boost!)
+        if (nitroRemainingSec > 0f && particles.size < 270) {
+            val (exLX, exLY) = rotatePoint(-0.020f, 0.072f)
+            val (exRX, exRY) = rotatePoint(0.020f, 0.072f)
+            val exhaustList = listOf(exLX to exLY, exRX to exRY)
+            val slipVx = -sinA * (0.28f + 0.25f * driftFactor)
+
+            exhaustList.forEach { (ex, ey) ->
+                // Core plasma flame puff
+                repeat(if (driftFactor > 0.35f) 2 else 1) {
+                    if (particles.size >= 270) return@repeat
+                    val flameLife = 0.13f + rng.nextFloat() * 0.09f
+                    particles.add(
+                        ParticleEntity(
+                            xNorm = ex + (rng.nextFloat() - 0.5f) * 0.008f,
+                            yNorm = ey + rng.nextFloat() * 0.010f,
+                            vx = slipVx + (rng.nextFloat() - 0.5f) * 0.055f,
+                            vy = worldSpeed * 0.85f + 0.42f + rng.nextFloat() * 0.22f,
+                            life = flameLife,
+                            maxLife = flameLife,
+                            radius = 5.5f + rng.nextFloat() * 4.5f,
+                            color = if (driftFactor > 0.35f) Color(0xFFFF6D00) else Color(0xFF00E5FF),
+                            kind = ParticleKind.NITRO_FLAME,
+                            growthRate = 10f,
+                            drag = 1.5f,
+                            secondaryColor = Color.White
+                        )
+                    )
+                }
+
+                // High-velocity glowing exhaust sparks & drift embers
+                val sparkRoll = if (driftFactor > 0.35f) 0.92f else 0.65f
+                if (rng.nextFloat() < sparkRoll && particles.size < 275) {
+                    val sparkLife = 0.22f + rng.nextFloat() * 0.18f
+                    val isHotDriftEmber = driftFactor > 0.30f && rng.nextFloat() < 0.65f
+                    particles.add(
+                        ParticleEntity(
+                            xNorm = ex + (rng.nextFloat() - 0.5f) * 0.016f,
+                            yNorm = ey + 0.01f,
+                            vx = slipVx * 1.4f + (rng.nextFloat() - 0.5f) * (0.26f + 0.24f * driftFactor),
+                            vy = worldSpeed * 0.72f + 0.55f + rng.nextFloat() * 0.42f,
+                            life = sparkLife,
+                            maxLife = sparkLife,
+                            radius = if (isHotDriftEmber) 3.4f else 2.6f,
+                            color = if (isHotDriftEmber) Color(0xFFFFAB00) else Color(0xFF80F3FF),
+                            kind = ParticleKind.NITRO_EMBER,
+                            growthRate = -2f,
+                            drag = 0.9f,
+                            secondaryColor = if (isHotDriftEmber) Color(0xFFFF2A54) else Color.White
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private fun spawnNitroIgnitionBurst() {
+        val rad = playerTiltDeg * (Math.PI.toFloat() / 180f)
+        val cosA = cos(rad)
+        val sinA = sin(rad)
+        listOf(-0.020f, 0.020f).forEach { lx ->
+            val ex = playerXNorm + lx * cosA - 0.072f * sinA * 1.45f
+            val ey = playerYNorm + lx * sinA * 0.55f + 0.072f * cosA
+            repeat(8) {
+                if (particles.size >= 275) return@repeat
+                val life = 0.24f + rng.nextFloat() * 0.14f
+                particles.add(
+                    ParticleEntity(
+                        xNorm = ex,
+                        yNorm = ey,
+                        vx = (rng.nextFloat() - 0.5f) * 0.36f,
+                        vy = 0.55f + rng.nextFloat() * 0.48f,
+                        life = life,
+                        maxLife = life,
+                        radius = 4f + rng.nextFloat() * 4.5f,
+                        color = if (it % 2 == 0) Color(0xFF00E5FF) else Color(0xFFFF9100),
+                        kind = if (it < 4) ParticleKind.NITRO_FLAME else ParticleKind.NITRO_EMBER,
+                        growthRate = 12f,
+                        drag = 1.6f,
+                        secondaryColor = Color.White
+                    )
+                )
+            }
+        }
+    }
+
     private fun spawnBurst(xNorm: Float, yNorm: Float, color: Color, count: Int) {
         repeat(count) {
             val angle = rng.nextFloat() * 6.283f
@@ -635,11 +868,12 @@ class RaceSimulation(
                     xNorm = xNorm,
                     yNorm = yNorm,
                     vx = cos(angle) * speed * 0.65f,
-                    vy = kotlin.math.sin(angle) * speed,
+                    vy = sin(angle) * speed,
                     life = 0.42f,
                     maxLife = 0.42f,
                     radius = 3.5f + rng.nextFloat() * 5.5f,
-                    color = color
+                    color = color,
+                    kind = ParticleKind.BURST
                 )
             )
         }

@@ -205,11 +205,29 @@ fun AuthScreen(
                     .fillMaxWidth()
                     .widthIn(max = 460.dp),
                 shape = MaterialTheme.shapes.large,
-                color = PitSlate.copy(alpha = 0.88f),
-                border = BorderStroke(1.dp, PitCardBorder)
+                color = CarbonMidnight.copy(alpha = 0.88f),
+                border = BorderStroke(
+                    1.2.dp,
+                    Brush.linearGradient(
+                        colors = listOf(
+                            ElectricCyan.copy(alpha = 0.65f),
+                            PitCardBorder,
+                            NitroCrimson.copy(alpha = 0.45f)
+                        )
+                    )
+                )
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    PitSlate.copy(alpha = 0.85f),
+                                    CarbonMidnight.copy(alpha = 0.96f)
+                                )
+                            )
+                        )
+                        .padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(

@@ -29,6 +29,7 @@ fun DrawScope.drawPlayerSupercar(
     headlightIntensity: Float = 1.0f,
     wetReflectionIntensity: Float = 0.25f,
     motionBlurIntensity: Float = 0f,
+    brakeFlare: Float = 0f,
     isGhost: Boolean = false
 ) {
     if (!isGhost && invulnerableBlink && ((animTimeSec * 14f).toInt() % 2 == 0)) {
@@ -215,12 +216,18 @@ fun DrawScope.drawPlayerSupercar(
                     cornerRadius = CornerRadius(3f, 3f),
                     style = Stroke(width = 1.2f)
                 )
-                // Glowing brake caliper accent inside arch
+                // Glowing brake caliper accent inside arch + metallic spoke glint
                 drawRoundRect(
                     color = Color(0xFFFF2A54).copy(alpha = 0.85f),
                     topLeft = Offset(wx + wheelW * 0.35f, wy + wheelH * 0.34f),
                     size = Size(wheelW * 0.30f, wheelH * 0.32f),
                     cornerRadius = CornerRadius(2f, 2f)
+                )
+                drawLine(
+                    color = Color(0xFFB0BEC5).copy(alpha = 0.55f),
+                    start = Offset(wx + wheelW * 0.22f, wy + wheelH * 0.50f),
+                    end = Offset(wx + wheelW * 0.78f, wy + wheelH * 0.50f),
+                    strokeWidth = 1.1f
                 )
             }
         }
@@ -500,7 +507,25 @@ fun DrawScope.drawPlayerSupercar(
             drawCircle(car.headlightTint, radius = (carWidth * 0.028f).coerceAtLeast(1.5f), center = Offset(hx + hw * 0.75f, top + carHeight * 0.06f))
         }
 
-        // Full-Width Smoked Rear Taillight Housing + Bright Dual Crimson LED Signatures
+        // Full-Width Smoked Rear Taillight Housing + Bright Dual Crimson LED Signatures + Drift Brake Flare
+        val flareBoost = brakeFlare.coerceIn(0f, 1f)
+        if (flareBoost > 0.05f) {
+            listOf(left + carWidth * 0.27f, left + carWidth * 0.73f).forEach { tx ->
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFFFF1744).copy(alpha = 0.58f * flareBoost),
+                            Color(0xFFFF1744).copy(alpha = 0.16f * flareBoost),
+                            Color.Transparent
+                        ),
+                        center = Offset(tx, top + carHeight * 0.975f),
+                        radius = carWidth * (0.28f + 0.14f * flareBoost)
+                    ),
+                    radius = carWidth * (0.28f + 0.14f * flareBoost),
+                    center = Offset(tx, top + carHeight * 0.975f)
+                )
+            }
+        }
         drawRoundRect(
             color = Color(0xFF140910),
             topLeft = Offset(left + carWidth * 0.14f, top + carHeight * 0.955f),
@@ -508,41 +533,106 @@ fun DrawScope.drawPlayerSupercar(
             cornerRadius = CornerRadius(3f, 3f)
         )
         drawRoundRect(
-            color = Color(0xFFFF1744),
+            color = if (flareBoost > 0.3f) Color(0xFFFF4060) else Color(0xFFFF1744),
             topLeft = Offset(left + carWidth * 0.15f, top + carHeight * 0.962f),
             size = Size(carWidth * 0.26f, carHeight * 0.025f),
             cornerRadius = CornerRadius(2f, 2f)
         )
         drawRoundRect(
-            color = Color(0xFFFF1744),
+            color = if (flareBoost > 0.3f) Color(0xFFFF4060) else Color(0xFFFF1744),
             topLeft = Offset(left + carWidth * 0.59f, top + carHeight * 0.962f),
             size = Size(carWidth * 0.26f, carHeight * 0.025f),
             cornerRadius = CornerRadius(2f, 2f)
         )
-        // Rear diffuser titanium exhaust tips
+
+        // Carbon Rear Diffuser Aero Fins + Titanium Exhaust Tips
+        for (f in -1..1) {
+            val fx = centerX + f * carWidth * 0.065f
+            drawLine(
+                color = Color(0xFF0A0F16),
+                start = Offset(fx, top + carHeight * 0.975f),
+                end = Offset(fx, top + carHeight * 1.005f),
+                strokeWidth = 2.0f,
+                cap = StrokeCap.Round
+            )
+        }
         listOf(centerX - carWidth * 0.18f, centerX + carWidth * 0.18f).forEach { ex ->
-            drawCircle(Color(0xFF90A4AE), radius = (carWidth * 0.045f).coerceAtLeast(2.2f), center = Offset(ex, top + carHeight * 0.99f))
-            drawCircle(Color(0xFF10141C), radius = (carWidth * 0.028f).coerceAtLeast(1.4f), center = Offset(ex, top + carHeight * 0.99f))
+            drawCircle(Color(0xFF90A4AE), radius = (carWidth * 0.048f).coerceAtLeast(2.3f), center = Offset(ex, top + carHeight * 0.992f))
+            drawCircle(Color(0xFF10141C), radius = (carWidth * 0.030f).coerceAtLeast(1.5f), center = Offset(ex, top + carHeight * 0.992f))
         }
 
-        // Nitro twin exhaust plasma flames
+        // Multi-stage Nitro Afterburner Flames with Mach Shock Diamonds & Drift Slip Angle
         if (nitroActive) {
-            val pulse = 0.85f + 0.25f * sin(animTimeSec * 45f)
-            val flameLen = carHeight * 0.50f * pulse
+            val flicker = 0.84f + 0.16f * sin(animTimeSec * 58f) + 0.10f * sin(animTimeSec * 37f)
+            val driftFactor = (kotlin.math.abs(tiltDegrees) / 16f).coerceIn(0f, 1f)
+            val flameLen = carHeight * (0.58f + 0.16f * driftFactor) * flicker
+            val lateralSweep = (-tiltDegrees * 0.58f).coerceIn(-12f, 12f)
+            val outerFlameColor = if (driftFactor > 0.35f) Color(0xFFFF6D00) else neonColor
+            val midFlameColor = if (driftFactor > 0.35f) Color(0xFF00E5FF) else neonColor
+
+            // Rear diffuser afterburner ambient bloom
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        outerFlameColor.copy(alpha = 0.45f),
+                        midFlameColor.copy(alpha = 0.18f),
+                        Color.Transparent
+                    ),
+                    center = Offset(centerX, top + carHeight * 1.04f),
+                    radius = carWidth * 0.72f
+                ),
+                radius = carWidth * 0.72f,
+                center = Offset(centerX, top + carHeight * 1.04f)
+            )
+
             listOf(centerX - carWidth * 0.18f, centerX + carWidth * 0.18f).forEach { ex ->
-                drawOval(
+                val baseY = top + carHeight * 0.985f
+                val tipY = baseY + flameLen
+                val tipX = ex + lateralSweep
+
+                // Outer combustion plume path
+                val outerPlume = Path().apply {
+                    moveTo(ex - carWidth * 0.09f, baseY)
+                    quadraticTo(ex - carWidth * 0.11f + lateralSweep * 0.35f, baseY + flameLen * 0.42f, tipX, tipY)
+                    quadraticTo(ex + carWidth * 0.11f + lateralSweep * 0.35f, baseY + flameLen * 0.42f, ex + carWidth * 0.09f, baseY)
+                    close()
+                }
+                drawPath(
+                    path = outerPlume,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White,
-                            neonColor,
-                            neonColor.copy(alpha = 0.0f)
+                            Color.White.copy(alpha = 0.95f),
+                            midFlameColor.copy(alpha = 0.88f),
+                            outerFlameColor.copy(alpha = 0.55f),
+                            Color.Transparent
                         ),
-                        startY = top + carHeight,
-                        endY = top + carHeight + flameLen
-                    ),
-                    topLeft = Offset(ex - carWidth * 0.085f, top + carHeight - 2f),
-                    size = Size(carWidth * 0.17f, flameLen)
+                        startY = baseY,
+                        endY = tipY
+                    )
                 )
+
+                // White-hot inner plasma core
+                val innerPlume = Path().apply {
+                    moveTo(ex - carWidth * 0.045f, baseY)
+                    quadraticTo(ex + lateralSweep * 0.25f, baseY + flameLen * 0.36f, ex + lateralSweep * 0.58f, baseY + flameLen * 0.62f)
+                    quadraticTo(ex + lateralSweep * 0.25f, baseY + flameLen * 0.36f, ex + carWidth * 0.045f, baseY)
+                    close()
+                }
+                drawPath(innerPlume, Color.White.copy(alpha = 0.92f))
+
+                // Mach shock diamonds along exhaust jet
+                for (d in 1..3) {
+                    val frac = d * 0.21f
+                    val dx = ex + lateralSweep * frac * 0.75f
+                    val dy = baseY + flameLen * frac
+                    val dw = carWidth * (0.065f - d * 0.012f)
+                    val dh = flameLen * 0.10f
+                    drawOval(
+                        color = Color.White.copy(alpha = (0.85f - d * 0.18f).coerceAtLeast(0.25f)),
+                        topLeft = Offset(dx - dw * 0.5f, dy - dh * 0.5f),
+                        size = Size(dw, dh)
+                    )
+                }
             }
         }
     }

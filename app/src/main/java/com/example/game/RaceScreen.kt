@@ -412,6 +412,19 @@ fun RaceScreen(
                 size = Size(rWidth, size.height)
             )
 
+            // Subtle worn tire-groove tracks inside each of the 4 highway lanes for asphalt realism
+            val laneW = rWidth / 4f
+            for (laneIdx in 0..3) {
+                val laneLeft = rLeft + laneIdx * laneW
+                listOf(0.28f, 0.72f).forEach { trackFrac ->
+                    drawRect(
+                        color = Color.Black.copy(alpha = if (atmo.wetReflectionIntensity > 0.35f) 0.16f else 0.10f),
+                        topLeft = Offset(laneLeft + laneW * trackFrac - laneW * 0.08f, 0f),
+                        size = Size(laneW * 0.16f, size.height)
+                    )
+                }
+            }
+
             // Sunset Golden Highway Sun-Glint Reflections along center lanes
             if (atmo.sunGlintAlpha > 0.02f) {
                 drawRect(
@@ -530,33 +543,33 @@ fun RaceScreen(
                 }
             }
 
-            // Guardrails
+            // Guardrails with metallic shoulder bevel & scrolling reflector posts
             drawLine(
-                color = Color(0xFF334463),
+                color = Color(0xFF283752),
                 start = Offset(rLeft, 0f),
                 end = Offset(rLeft, size.height),
-                strokeWidth = 8f
+                strokeWidth = 10f
             )
             drawLine(
-                color = Color(0xFF334463),
+                color = Color(0xFF283752),
                 start = Offset(rRight, 0f),
                 end = Offset(rRight, size.height),
-                strokeWidth = 8f
+                strokeWidth = 10f
             )
             drawLine(
-                color = ElectricCyan.copy(alpha = 0.45f),
+                color = ElectricCyan.copy(alpha = 0.50f),
                 start = Offset(rLeft + 6f, 0f),
                 end = Offset(rLeft + 6f, size.height),
                 strokeWidth = 2.5f
             )
             drawLine(
-                color = NitroCrimson.copy(alpha = 0.45f),
+                color = NitroCrimson.copy(alpha = 0.50f),
                 start = Offset(rRight - 6f, 0f),
                 end = Offset(rRight - 6f, size.height),
                 strokeWidth = 2.5f
             )
 
-            // 4-Lane Dashed Dividers
+            // 4-Lane Dashed Dividers + Glowing Highway Cat's-Eye Studs
             val dashLength = 54f
             val gapLength = 54f
             val cycle = dashLength + gapLength
@@ -565,11 +578,57 @@ fun RaceScreen(
             for (laneDivider in 1..3) {
                 val x = rLeft + (rWidth * laneDivider / 4f)
                 drawLine(
-                    color = if (laneDivider == 2) ChampionshipGold.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.36f),
+                    color = if (laneDivider == 2) ChampionshipGold.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.38f),
                     start = Offset(x, 0f),
                     end = Offset(x, size.height),
                     strokeWidth = if (laneDivider == 2) 4f else 3f,
                     pathEffect = dashEffect
+                )
+            }
+            val studSpacing = cycle * 2f
+            val studOffset = (simulation.roadScrollNorm * cycle * 3f) % studSpacing
+            var syStud = -studSpacing + studOffset
+            while (syStud < size.height + studSpacing) {
+                drawCircle(
+                    color = ElectricCyan.copy(alpha = 0.72f),
+                    radius = 2.5f,
+                    center = Offset(rLeft + 10f, syStud)
+                )
+                drawCircle(
+                    color = NitroCrimson.copy(alpha = 0.72f),
+                    radius = 2.5f,
+                    center = Offset(rRight - 10f, syStud)
+                )
+                syStud += studSpacing
+            }
+
+            // Passing overhead highway gantry shadows for high-speed depth
+            val gantryCycle = size.height * 1.45f
+            val gantryY = ((simulation.roadScrollNorm * gantryCycle * 1.5f) % gantryCycle) - size.height * 0.2f
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.24f), Color.Transparent),
+                    startY = gantryY,
+                    endY = gantryY + 78f
+                ),
+                topLeft = Offset(rLeft, gantryY),
+                size = Size(rWidth, 78f)
+            )
+
+            // Rubber Tire Skid Marks left on the asphalt during intense drifts
+            for (s in simulation.skidMarks) {
+                val alpha = (s.life / s.maxLife).coerceIn(0f, 1f) * s.intensity
+                val skidColor = if (s.isWet) {
+                    Color(0xFF90CAF9).copy(alpha = alpha * 0.30f)
+                } else {
+                    Color(0xFF06080D).copy(alpha = alpha * 0.62f)
+                }
+                drawLine(
+                    color = skidColor,
+                    start = Offset(rLeft + s.x1Norm * rWidth, s.y1Norm * size.height + shakeY),
+                    end = Offset(rLeft + s.x2Norm * rWidth, s.y2Norm * size.height + shakeY),
+                    strokeWidth = if (s.isWet) 7f else 9f,
+                    cap = StrokeCap.Round
                 )
             }
 
@@ -685,9 +744,38 @@ fun RaceScreen(
                 }
             }
 
-            // Player Supercar with Custom Neon Underglow + Dynamic Headlights + Wet Rain Reflection + Motion Trails
+            // Volumetric Tire Smoke & Rain Water-Spray Clouds behind player wheels
+            for (pt in simulation.particles) {
+                if (pt.kind != ParticleKind.TIRE_SMOKE && pt.kind != ParticleKind.WATER_SPRAY) continue
+                val lifeFrac = (pt.life / pt.maxLife).coerceIn(0f, 1f)
+                val ageFrac = 1f - lifeFrac
+                val cx = rLeft + pt.xNorm * rWidth
+                val cy = pt.yNorm * size.height + shakeY
+                val puffRadius = pt.radius + ageFrac * pt.growthRate
+                val puffAlpha = if (pt.kind == ParticleKind.WATER_SPRAY) {
+                    (lifeFrac * 0.42f).coerceIn(0f, 0.55f)
+                } else {
+                    (lifeFrac * 0.48f).coerceIn(0f, 0.55f)
+                }
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            pt.color.copy(alpha = puffAlpha),
+                            pt.secondaryColor.copy(alpha = puffAlpha * 0.55f),
+                            Color.Transparent
+                        ),
+                        center = Offset(cx, cy),
+                        radius = puffRadius.coerceAtLeast(1f)
+                    ),
+                    radius = puffRadius.coerceAtLeast(1f),
+                    center = Offset(cx, cy)
+                )
+            }
+
+            // Player Supercar with Custom Neon Underglow + Dynamic Headlights + Wet Rain Reflection + Motion Trails + Brake Flare
             val playerX = rLeft + simulation.playerXNorm * rWidth
             val playerY = simulation.playerYNorm * size.height + shakeY
+            val driftBrakeFlare = ((abs(simulation.playerTiltDeg) - 5.0f) / 11.0f).coerceIn(0f, 1f)
 
             drawPlayerSupercar(
                 car = carSpec,
@@ -703,17 +791,68 @@ fun RaceScreen(
                 neonColor = neonPreset.color,
                 headlightIntensity = atmo.headlightIntensity,
                 wetReflectionIntensity = atmo.wetReflectionIntensity,
-                motionBlurIntensity = simulation.motionBlurIntensity
+                motionBlurIntensity = simulation.motionBlurIntensity,
+                brakeFlare = driftBrakeFlare
             )
 
-            // Particles
+            // Nitro Exhaust Flames, Drift-Boost Embers & Impact Burst Particles
             for (pt in simulation.particles) {
+                if (pt.kind == ParticleKind.TIRE_SMOKE || pt.kind == ParticleKind.WATER_SPRAY) continue
                 val alpha = (pt.life / pt.maxLife).coerceIn(0f, 1f)
-                drawCircle(
-                    color = pt.color.copy(alpha = alpha),
-                    radius = pt.radius * (0.5f + 0.5f * alpha),
-                    center = Offset(rLeft + pt.xNorm * rWidth, pt.yNorm * size.height + shakeY)
-                )
+                val ageFrac = 1f - alpha
+                val cx = rLeft + pt.xNorm * rWidth
+                val cy = pt.yNorm * size.height + shakeY
+                when (pt.kind) {
+                    ParticleKind.NITRO_FLAME -> {
+                        val r = (pt.radius + ageFrac * pt.growthRate).coerceAtLeast(2f)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    pt.secondaryColor.copy(alpha = alpha * 0.95f),
+                                    pt.color.copy(alpha = alpha * 0.78f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(cx, cy),
+                                radius = r * 1.45f
+                            ),
+                            radius = r * 1.45f,
+                            center = Offset(cx, cy)
+                        )
+                    }
+                    ParticleKind.NITRO_EMBER -> {
+                        val r = (pt.radius * (0.45f + 0.55f * alpha)).coerceAtLeast(1.2f)
+                        val tailX = cx - pt.vx * 22f
+                        val tailY = cy - pt.vy * 22f
+                        drawLine(
+                            brush = Brush.linearGradient(
+                                colors = listOf(pt.secondaryColor.copy(alpha = 0f), pt.color.copy(alpha = alpha)),
+                                start = Offset(tailX, tailY),
+                                end = Offset(cx, cy)
+                            ),
+                            start = Offset(tailX, tailY),
+                            end = Offset(cx, cy),
+                            strokeWidth = r * 1.3f,
+                            cap = StrokeCap.Round
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = alpha),
+                            radius = r * 0.7f,
+                            center = Offset(cx, cy)
+                        )
+                    }
+                    else -> {
+                        val r = pt.radius * (0.5f + 0.5f * alpha)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color.White.copy(alpha = alpha * 0.7f), pt.color.copy(alpha = alpha), Color.Transparent),
+                                center = Offset(cx, cy),
+                                radius = (r * 1.5f).coerceAtLeast(1f)
+                            ),
+                            radius = (r * 1.5f).coerceAtLeast(1f),
+                            center = Offset(cx, cy)
+                        )
+                    }
+                }
             }
 
             // Diagonal falling raindrop streaks in foreground
