@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Apex Drift</string>
+
+    <!-- Google AdMob IDs (Official Google Test IDs for safe development. Swap with your live AdMob IDs from admob.google.com to earn real revenue.) -->
+    <string name="admob_app_id" translatable="false">ca-app-pub-3940256099942544~3347511713</string>
+    <string name="admob_banner_id" translatable="false">ca-app-pub-3940256099942544/6300978111</string>
+    <string name="admob_interstitial_id" translatable="false">ca-app-pub-3940256099942544/1033173712</string>
+    <string name="admob_rewarded_id" translatable="false">ca-app-pub-3940256099942544/5224354917</string>
+
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="cd_app_logo">Apex Drift logo</string>
+    <string name="cd_car_preview">Selected supercar preview</string>
+    <string name="cd_settings">Settings</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_pause">Pause race</string>
+    <string name="cd_nitro">Activate nitro boost</string>
+</resources>

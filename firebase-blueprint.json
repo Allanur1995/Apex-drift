@@ -1,0 +1,230 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Authenticated driver profile storing cloud garage, tuning upgrades, custom neon underglow, coins, and career stats.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID."
+        },
+        "driverName": {
+          "type": "string",
+          "description": "Display callsign of the racer (1-24 chars)."
+        },
+        "coins": {
+          "type": "integer",
+          "description": "In-game credit balance (>= 0)."
+        },
+        "highScore": {
+          "type": "integer",
+          "description": "All-time personal best score (>= 0)."
+        },
+        "totalRuns": {
+          "type": "integer",
+          "description": "Total completed races (>= 0)."
+        },
+        "totalDistanceKm": {
+          "type": "number",
+          "description": "Cumulative highway distance driven in kilometers (>= 0)."
+        },
+        "selectedCarId": {
+          "type": "string",
+          "description": "Currently active vehicle ID."
+        },
+        "unlockedCarIds": {
+          "type": "array",
+          "description": "List of unlocked vehicle IDs (1..4 items)."
+        },
+        "engineLevel": {
+          "type": "integer",
+          "description": "Top speed engine upgrade level (1..5)."
+        },
+        "nitroLevel": {
+          "type": "integer",
+          "description": "Nitro boost capacity & recharge upgrade level (1..5)."
+        },
+        "magnetLevel": {
+          "type": "integer",
+          "description": "Coin magnet range upgrade level (1..5)."
+        },
+        "handlingLevel": {
+          "type": "integer",
+          "description": "Suspension & drift tire handling upgrade level (1..5)."
+        },
+        "neonColorId": {
+          "type": "string",
+          "description": "Equipped custom neon underglow preset ID."
+        },
+        "unlockedNeonIds": {
+          "type": "array",
+          "description": "List of unlocked neon underglow preset IDs (1..10 items, including rare daily streak neons)."
+        },
+        "loginStreak": {
+          "type": "integer",
+          "description": "Consecutive daily login streak count (>= 0)."
+        },
+        "lastDailyClaimDay": {
+          "type": "string",
+          "description": "Last claimed local date key (YYYY-MM-DD or empty string)."
+        },
+        "totalNearMisses": {
+          "type": "integer",
+          "description": "Cumulative near-miss overtakes across all runs (>= 0)."
+        },
+        "claimedAchievementIds": {
+          "type": "array",
+          "description": "List of claimed milestone achievement IDs (0..8 items)."
+        },
+        "equippedBadgeId": {
+          "type": "string",
+          "description": "Currently equipped unlocked driver badge achievement ID or empty string."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "driverName",
+        "coins",
+        "highScore",
+        "totalRuns",
+        "totalDistanceKm",
+        "selectedCarId",
+        "unlockedCarIds",
+        "engineLevel",
+        "nitroLevel",
+        "magnetLevel",
+        "handlingLevel",
+        "neonColorId",
+        "unlockedNeonIds",
+        "loginStreak",
+        "lastDailyClaimDay",
+        "totalNearMisses",
+        "claimedAchievementIds",
+        "equippedBadgeId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RaceRun": {
+      "title": "RaceRun",
+      "description": "Completed race telemetry record under a player's history.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase user UID."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Final run score (>= 0)."
+        },
+        "coinsEarned": {
+          "type": "integer",
+          "description": "Coins collected including ad/combo multipliers (>= 0)."
+        },
+        "nearMisses": {
+          "type": "integer",
+          "description": "Count of close traffic overtakes (>= 0)."
+        },
+        "maxCombo": {
+          "type": "integer",
+          "description": "Highest combo multiplier achieved (>= 1)."
+        },
+        "distanceKm": {
+          "type": "number",
+          "description": "Distance driven in km (>= 0)."
+        },
+        "carId": {
+          "type": "string",
+          "description": "Vehicle ID used for the run."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "score",
+        "coinsEarned",
+        "nearMisses",
+        "maxCombo",
+        "distanceKm",
+        "carId",
+        "createdAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public top-score entry per driver (zero PII).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase user UID."
+        },
+        "driverName": {
+          "type": "string",
+          "description": "Public racer callsign (1-24 chars)."
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Driver's personal best score (>= 0)."
+        },
+        "carId": {
+          "type": "string",
+          "description": "Vehicle ID used for the record run."
+        },
+        "distanceKm": {
+          "type": "number",
+          "description": "Distance achieved in record run (>= 0)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "driverName",
+        "bestScore",
+        "carId",
+        "distanceKm",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/PlayerProfile"
+      },
+      "description": "Player garage, tuning upgrades, custom neon underglow, wallet, and career stats."
+    },
+    "/users/{userId}/runs/{runId}": {
+      "schema": {
+        "$ref": "#/entities/RaceRun"
+      },
+      "description": "Personal race run history."
+    },
+    "/leaderboard/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/LeaderboardEntry"
+      },
+      "description": "Global high-score leaderboard indexed by bestScore."
+    }
+  }
+}

@@ -1,0 +1,237 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCarId(carId) {
+      return carId in ['spectre_gt', 'crimson_v8', 'volt_apex', 'obsidian_f1'];
+    }
+
+    function isValidNeonId(neonId) {
+      return neonId in [
+        'electric_cyan',
+        'crimson_pulse',
+        'toxic_emerald',
+        'solar_gold',
+        'ultraviolet',
+        'ice_prism',
+        'hyper_orange',
+        'phantom_magenta',
+        'aurora_plasma',
+        'hypernova_prism'
+      ];
+    }
+
+    function isValidAchievementId(achId) {
+      return achId in [
+        'drift_rookie_5km',
+        'drift_pro_25km',
+        'drift_legend_75km',
+        'drift_immortal_150km',
+        'overtake_ace_25',
+        'overtake_master_100',
+        'score_titan_15k',
+        'veteran_15_runs'
+      ];
+    }
+
+    function isValidPlayerProfile(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.driverName is string &&
+             data.driverName.size() >= 1 &&
+             data.driverName.size() <= 24 &&
+             data.coins is int &&
+             data.coins >= 0 &&
+             data.coins <= 100000000 &&
+             data.highScore is int &&
+             data.highScore >= 0 &&
+             data.highScore <= 100000000 &&
+             data.totalRuns is int &&
+             data.totalRuns >= 0 &&
+             data.totalDistanceKm is number &&
+             data.totalDistanceKm >= 0 &&
+             isValidCarId(data.selectedCarId) &&
+             data.unlockedCarIds is list &&
+             data.unlockedCarIds.size() >= 1 &&
+             data.unlockedCarIds.size() <= 4 &&
+             data.unlockedCarIds[0] is string &&
+             isValidCarId(data.unlockedCarIds[0]) &&
+             data.engineLevel is int &&
+             data.engineLevel >= 1 &&
+             data.engineLevel <= 5 &&
+             data.nitroLevel is int &&
+             data.nitroLevel >= 1 &&
+             data.nitroLevel <= 5 &&
+             data.magnetLevel is int &&
+             data.magnetLevel >= 1 &&
+             data.magnetLevel <= 5 &&
+             (!('handlingLevel' in data) || (data.handlingLevel is int && data.handlingLevel >= 1 && data.handlingLevel <= 5)) &&
+             (!('neonColorId' in data) || (data.neonColorId is string && isValidNeonId(data.neonColorId))) &&
+             (!('unlockedNeonIds' in data) || (data.unlockedNeonIds is list && data.unlockedNeonIds.size() >= 1 && data.unlockedNeonIds.size() <= 10 && data.unlockedNeonIds[0] is string && isValidNeonId(data.unlockedNeonIds[0]))) &&
+              (!('loginStreak' in data) || (data.loginStreak is int && data.loginStreak >= 0 && data.loginStreak <= 3650)) &&
+              (!('lastDailyClaimDay' in data) || (data.lastDailyClaimDay is string && (data.lastDailyClaimDay == '' || data.lastDailyClaimDay.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))) &&
+              (!('totalNearMisses' in data) || (data.totalNearMisses is int && data.totalNearMisses >= 0 && data.totalNearMisses <= 10000000)) &&
+              (!('claimedAchievementIds' in data) || (data.claimedAchievementIds is list && data.claimedAchievementIds.size() <= 8 && (data.claimedAchievementIds.size() == 0 || (data.claimedAchievementIds[0] is string && isValidAchievementId(data.claimedAchievementIds[0]))))) &&
+              (!('equippedBadgeId' in data) || (data.equippedBadgeId is string && (data.equippedBadgeId == '' || isValidAchievementId(data.equippedBadgeId)))) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidRaceRun(data, ownerUid) {
+      return data.userId is string &&
+             data.userId == ownerUid &&
+             data.userId == request.auth.uid &&
+             data.score is int &&
+             data.score >= 0 &&
+             data.score <= 100000000 &&
+             data.coinsEarned is int &&
+             data.coinsEarned >= 0 &&
+             data.coinsEarned <= 1000000 &&
+             data.nearMisses is int &&
+             data.nearMisses >= 0 &&
+             data.maxCombo is int &&
+             data.maxCombo >= 1 &&
+             data.maxCombo <= 50 &&
+             data.distanceKm is number &&
+             data.distanceKm >= 0 &&
+             isValidCarId(data.carId) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    function isValidLeaderboardEntry(data, entryId) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             entryId == request.auth.uid &&
+             data.driverName is string &&
+             data.driverName.size() >= 1 &&
+             data.driverName.size() <= 24 &&
+             data.bestScore is int &&
+             data.bestScore >= 0 &&
+             data.bestScore <= 100000000 &&
+             isValidCarId(data.carId) &&
+             data.distanceKm is number &&
+             data.distanceKm >= 0 &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'driverName', 'coins', 'highScore', 'totalRuns',
+                         'totalDistanceKm', 'selectedCarId', 'unlockedCarIds',
+                         'engineLevel', 'nitroLevel', 'magnetLevel',
+                         'handlingLevel', 'neonColorId', 'unlockedNeonIds',
+                         'loginStreak', 'lastDailyClaimDay',
+                         'totalNearMisses', 'claimedAchievementIds', 'equippedBadgeId',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'driverName', 'coins', 'highScore', 'totalRuns',
+                         'totalDistanceKm', 'selectedCarId', 'unlockedCarIds',
+                         'engineLevel', 'nitroLevel', 'magnetLevel',
+                         'handlingLevel', 'neonColorId', 'unlockedNeonIds',
+                         'loginStreak', 'lastDailyClaimDay',
+                         'totalNearMisses', 'claimedAchievementIds', 'equippedBadgeId',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPlayerProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidPlayerProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'driverName', 'coins', 'highScore', 'totalRuns',
+                         'totalDistanceKm', 'selectedCarId', 'unlockedCarIds',
+                         'engineLevel', 'nitroLevel', 'magnetLevel',
+                         'handlingLevel', 'neonColorId', 'unlockedNeonIds',
+                         'loginStreak', 'lastDailyClaimDay',
+                         'totalNearMisses', 'claimedAchievementIds', 'equippedBadgeId',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /runs/{runId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(runId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(runId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'userId', 'score', 'coinsEarned', 'nearMisses',
+                           'maxCombo', 'distanceKm', 'carId', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'score', 'coinsEarned', 'nearMisses',
+                           'maxCombo', 'distanceKm', 'carId', 'createdAt'
+                         ]) &&
+                         isValidRaceRun(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(runId) && request.auth.uid == userId;
+      }
+    }
+
+    match /leaderboard/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId);
+      allow list: if isSignedIn() && resource.data.bestScore >= 0;
+
+      allow create: if isSignedIn() &&
+                       isValidId(entryId) &&
+                       entryId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'driverName', 'bestScore', 'carId', 'distanceKm', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'driverName', 'bestScore', 'carId', 'distanceKm', 'updatedAt'
+                       ]) &&
+                       isValidLeaderboardEntry(incoming(), entryId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(entryId) &&
+                       entryId == request.auth.uid &&
+                       isValidLeaderboardEntry(incoming(), entryId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().bestScore >= existing().bestScore &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'driverName', 'bestScore', 'carId', 'distanceKm', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(entryId) && entryId == request.auth.uid;
+    }
+  }
+}

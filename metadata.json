@@ -1,0 +1,6 @@
+{
+  "name": "Apex Drift",
+  "description": "High-speed arcade highway drift racer with realistic lighting, cloud garage & leaderboard, and Google AdMob monetization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
